@@ -6,7 +6,6 @@ end of the file. `entity.py` explains how entities work.
 
 from abc import abstractmethod
 from dataclasses import dataclass
-import logging
 
 from homeassistant.components.binary_sensor import (
     ENTITY_ID_FORMAT,
@@ -21,8 +20,6 @@ from .const import DOMAIN
 from .coordinator import ThermoworksCoordinator
 from .entity import ChannelDescription, ThermoworksChannelEntity, ThermoworksFanEntity, View
 from .models import ThermoworksAlarm, ThermoworksChannel, ThermoworksFan, Unit
-
-_LOGGER: logging.Logger = logging.getLogger(__package__)
 
 
 async def async_setup_entry(
@@ -39,15 +36,7 @@ async def async_setup_entry(
     for device in coordinator.data.devices.values():
         # BINARY_SENSORS is at the end of the file, after the classes it lists
         for binary_sensor in BINARY_SENSORS:
-            for source in binary_sensor.sources(device):
-                entity = binary_sensor.build(hass, coordinator, source)
-                if entity is None:
-                    # Devices don't all report the same fields, so this is how to find out
-                    # why a binary sensor someone expected wasn't created
-                    _LOGGER.debug("Not creating %s binary sensor for device %s",
-                                  binary_sensor.suffix, device.display_name())
-                    continue
-                new_entities.append(entity)
+            new_entities.extend(binary_sensor.build_all(hass, coordinator, device))
 
     async_add_entities(new_entities)
 

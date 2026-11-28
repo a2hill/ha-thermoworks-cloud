@@ -89,15 +89,7 @@ async def async_setup_entry(
 
         # SENSORS is at the end of the file, after the classes it lists
         for sensor in SENSORS:
-            for source in sensor.sources(device):
-                entity = sensor.build(hass, coordinator, source)
-                if entity is None:
-                    # Devices don't all report the same fields, so this is how to find out
-                    # why a sensor someone expected wasn't created
-                    _LOGGER.debug("Not creating %s sensor for device %s",
-                                  sensor.suffix, device.display_name())
-                    continue
-                new_entities.append(entity)
+            new_entities.extend(sensor.build_all(hass, coordinator, device))
 
     async_add_entities(new_entities)
 
@@ -380,7 +372,8 @@ class MeasurementSensor(ChannelSensor[Measurement, MeasurementDescription]):
     def parse(
         cls, channel: ThermoworksChannel
     ) -> View[Measurement, MeasurementDescription] | None:
-        if channel.units not in cls.supported_units:
+        units = channel.units
+        if units is None or units not in cls.supported_units:
             return None
         measurement = None
         if channel.reading is not None:
@@ -392,7 +385,7 @@ class MeasurementSensor(ChannelSensor[Measurement, MeasurementDescription]):
         return View(
             entity_state=measurement,
             description=MeasurementDescription(
-                name=channel.display_name(), unit=HA_UNITS[channel.units]
+                name=channel.display_name(), unit=HA_UNITS[units]
             ),
         )
 

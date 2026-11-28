@@ -70,7 +70,7 @@ class FanActivity(StrEnum):
 
         None if this integration doesn't handle it.
         """
-        activities = {
+        activities: dict[int, FanActivity] = {
             FanState.PAUSED: cls.PAUSED,
             FanState.BLOWING: cls.BLOWING,
             FanState.PULSING: cls.PULSING,
@@ -161,15 +161,18 @@ class ThermoworksChannel:
 
         A channel with no number or units is rejected.
         """
-        missing = [name for name in ("number", "units") if getattr(channel, name) is None]
-        if missing:
+        number, units = channel.number, channel.units
+        if number is None or units is None:
+            missing = [
+                name for name, value in (("number", number), ("units", units)) if value is None
+            ]
             raise MissingRequiredAttributeError(missing, cls)
 
         return cls(
             device_key=device.device_key,
             ha_device_identifier=device.ha_device_identifier,
-            number=channel.number,
-            units=Unit.parse(channel.units),
+            number=number,
+            units=Unit.parse(units),
             reading=_valid_reading(channel),
             status=channel.status,
             label=channel.label,
@@ -283,7 +286,11 @@ class ThermoworksDevice:
             # The library's Wi-Fi/gateway RSSI abstraction, so it works for every device type
             signal_strength=device.signal_strength,
             last_seen=_as_utc(device.last_seen),
-            transmit_interval_in_seconds=device.transmit_interval_in_seconds,
+            # The library types it as a float, but it's a whole number of seconds
+            transmit_interval_in_seconds=(
+                int(device.transmit_interval_in_seconds)
+                if device.transmit_interval_in_seconds is not None else None
+            ),
         )
 
         # Channels and the fan take their identity from the device, so they're parsed after it

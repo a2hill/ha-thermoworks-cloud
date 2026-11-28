@@ -25,6 +25,7 @@ A class whose ids were created in another format overrides `_unique_id` or
 from abc import abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass
+import logging
 from typing import ClassVar, Protocol, Self
 
 from homeassistant.core import HomeAssistant, callback
@@ -35,6 +36,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
 from .coordinator import ThermoworksCoordinator, ThermoworksData
 from .models import ThermoworksChannel, ThermoworksDevice, ThermoworksFan
+
+_LOGGER: logging.Logger = logging.getLogger(__package__)
 
 
 class Source(Protocol):
@@ -128,6 +131,24 @@ class ThermoworksEntity[S: Source, R, D = None](CoordinatorEntity[ThermoworksCoo
         return cls(hass, coordinator, source, view)
 
     @classmethod
+    def build_all(
+        cls, hass: HomeAssistant, coordinator: ThermoworksCoordinator, device: ThermoworksDevice
+    ) -> list[Self]:
+        """Create this entity for every source on the device that has it."""
+        # Here rather than in each platform's setup, so each source goes to the class whose
+        # `sources` returned it, and the types show it
+        entities = []
+        for source in cls.sources(device):
+            entity = cls.build(hass, coordinator, source)
+            if entity is None:
+                # Devices don't all report the same fields, so this is how to find out why
+                # an entity someone expected wasn't created
+                _LOGGER.debug("Not creating %s for device %s", cls.__name__, device.display_name())
+                continue
+            entities.append(entity)
+        return entities
+
+    @classmethod
     @abstractmethod
     def sources(cls, device: ThermoworksDevice) -> Iterable[S]:
         """Return only the sources from the device object that could have this entity type.
@@ -142,11 +163,12 @@ class ThermoworksEntity[S: Source, R, D = None](CoordinatorEntity[ThermoworksCoo
 
     @classmethod
     @abstractmethod
-    def parse(cls, source: S) -> View[R, D] | None:
+    def parse(cls, source: S, /) -> View[R, D] | None:
         """Parse this entity's view of a source.
 
         Return None if the source doesn't have this entity, or a view with no entity state
-        if it does but has no current reading.
+        if it does but has no current reading. `source` is positional-only so subclasses
+        can name it for what it is, like `channel`.
         """
 
     def _suggested_object_id(self) -> str:
