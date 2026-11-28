@@ -42,7 +42,7 @@ async def async_setup_entry(
 
 @dataclass(frozen=True)
 class FanConnection:
-    """Whether the fan is connected. None if it doesn't say, shown as unknown."""
+    """Whether the fan is connected. None if it doesn't say, shown as 'unknown'."""
 
     connected: bool | None
 
