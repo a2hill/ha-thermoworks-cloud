@@ -1,23 +1,21 @@
 """Domain types for the Thermoworks Cloud integration.
 
 The coordinator parses each API response into these types once per update. They describe
-devices, their channels and fan accessories as this integration understands them, and know
-nothing about Home Assistant entities.
+devices, their channels and fan accessories, and know nothing about Home Assistant entities.
+Each entity picks what it needs from them in its own `parse` method (see `entity.py`).
 
-- A device needs a serial and a channel needs a number and units. Anything without them is
-  rejected here, so nothing downstream has to check for them again.
-- Everything else stays optional because devices report different fields. Each entity decides
-  what it needs from these types in its own `parse` method (see `entity.py`).
-- The library stays flexible about what the API might send. This integration doesn't: values
-  it handles from a known set, like units and fan states, become its own enums here, and
-  anything else becomes None.
-- A field is kept raw only if something shows it as reported, like a channel's `status`.
-  Where there's a rule over a value, the rule runs here and only its result is stored: a
-  channel keeps `reading` but not the raw value. That way there's no path around the rule,
-  and it can't drift between the entities that depend on it.
-- Every type that has entities carries the `device_key` of the device it's on, which
-  is how its entities find it again, and the `ha_device_identifier` of the Home Assistant
-  device they attach to. Both are derived once here.
+- A device needs a serial, and a channel needs a number and units. Anything without them is
+  rejected here, so nothing downstream checks for them again. Everything else is optional,
+  because devices don't all report the same fields.
+- The `thermoworks_cloud` library accepts anything the API sends. This is where the
+  integration narrows it down: values from a known set, like units and fan states, become
+  enums, and values this integration doesn't handle become None.
+- Where a rule decides a value, like whether a reading is valid, the rule runs here and only
+  its result is stored. Every entity gets the same answer, and none can use the raw value
+  instead. Fields shown as reported, like a channel's `status`, are kept as they are.
+- Every type with entities carries a `device_key`, which is how its entities find it again,
+  and an `ha_device_identifier`, the Home Assistant device they attach to. Both are worked
+  out once here.
 """
 
 from collections.abc import Iterable, Mapping
@@ -68,7 +66,10 @@ class FanActivity(StrEnum):
 
     @classmethod
     def parse(cls, state: int | None) -> "FanActivity | None":
-        """Return the activity for an API fan state, or None if it isn't one we know."""
+        """Return the activity for an API fan state.
+
+        None if this integration doesn't handle it.
+        """
         activities = {
             FanState.PAUSED: cls.PAUSED,
             FanState.BLOWING: cls.BLOWING,
@@ -92,10 +93,11 @@ def _as_utc(value: datetime | str | None) -> datetime | None:
 
 
 def _valid_reading(channel: DeviceChannel) -> float | None:
-    """Apply the one definition of a valid reading.
+    """Return the channel's reading, or None if it isn't valid.
 
-    The measurement and the alarm entities all depend on this. Unknown metadata (None) is
-    not treated as a failure, only an explicit one is.
+    A reading is valid unless it's missing, the channel is disabled, the probe has failed, or
+    there's no probe. Missing metadata (None) doesn't count as a failure, only an explicit
+    one does. The measurement and alarm entities all use this.
     """
     if (
         channel.value is None
@@ -133,9 +135,9 @@ class ThermoworksAlarm:
 class ThermoworksChannel:
     """A device channel, such as a probe or humidity sensor."""
 
-    # Its device's
+    # The key of the device this channel is on, in `ThermoworksData.devices`
     device_key: str
-    # Its device's, since channel entities attach to the device
+    # The device this channel's entities attach to in HA. Channels aren't devices of their own.
     ha_device_identifier: str
     number: str
     # None when the API reports a unit this integration doesn't handle
@@ -198,7 +200,7 @@ class ThermoworksFan:
     `ha_device_identifier`, and its entities attach to it like any other device.
     """
 
-    # The gateway's
+    # The key of the gateway this fan is connected to, in `ThermoworksData.devices`
     device_key: str
     # The identifier used to register it to HA, derived from the gateway's id since the API
     # does not give it an identifier of its own
@@ -232,7 +234,11 @@ class ThermoworksFan:
 
 @dataclass(frozen=True)
 class ThermoworksDevice:
-    """A device on the account, with its channels keyed by channel number."""
+    """A device on the account, such as a gateway or a standalone thermometer.
+
+    Its channels, keyed by channel number, and its fan accessory, if it has one, are kept
+    on it, as the API reports them.
+    """
 
     serial: str
     device_id: str | None = None
@@ -292,7 +298,10 @@ class ThermoworksDevice:
 
     @property
     def device_key(self) -> str:
-        """Return the key for this device in our data, preferring device_id but falling back to serial."""
+        """Return the key for this device in `ThermoworksData.devices`.
+
+        Its `device_id`, or its serial if it has none.
+        """
         return self.device_id if self.device_id else self.serial
 
     @property
