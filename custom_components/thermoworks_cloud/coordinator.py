@@ -74,7 +74,8 @@ def _parse_device(
 class ThermoworksCoordinator(DataUpdateCoordinator[ThermoworksData]):
     """Coordinate device updates from Thermoworks Cloud."""
 
-    auth_factory: AuthFactory
+    # None when the entry uses the new ThermoWorks API, which needs only the client.
+    auth_factory: AuthFactory | None
     api: ThermoworksCloud | None
     data: ThermoworksData
 
@@ -136,7 +137,14 @@ class ThermoworksCoordinator(DataUpdateCoordinator[ThermoworksData]):
         if self.client is not None:
             return await self._async_update_api_data()
 
-        # Legacy Firebase API update path, still used for EU ThermoWorks accounts
+        # Legacy Firebase API update path, still used for EU ThermoWorks accounts.
+        # These entries always store an email and password, and __init__ always builds
+        # an auth factory when there's no client, so this only guards against a broken
+        # entry. Raising ConfigEntryAuthFailed asks the user to re-enter credentials.
+        if self.auth_factory is None or not self.email or not self.password:
+            raise ConfigEntryAuthFailed(
+                "Integration requires an email and password"
+            )
         try:
             if self.api is None:
                 # Do not need to worry about invalid credentials here as they have been
