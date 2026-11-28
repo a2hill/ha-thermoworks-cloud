@@ -92,10 +92,12 @@ class AlarmState:
 
 
 class AlarmBinarySensor(ThermoworksChannelEntity[AlarmState], BinarySensorEntity):
-    """Base class for Thermoworks channel alarm binary sensors.
+    """Base class for whether a channel's high or low alarm is going off.
 
-    Created when the channel has the alarm, but only available while the channel has a
-    valid reading. Without one, the alarm's state is an old evaluation, not a current one.
+    Each alarm set on a channel gets two entities: this binary sensor, and a threshold
+    sensor (in `sensor.py`) showing the value the alarm is set to. Whether it's going off
+    is the reading compared with that threshold, so this is only available while the
+    channel has a valid reading. Without one, the alarm's state is an old evaluation.
     """
 
     entity_id_format = ENTITY_ID_FORMAT

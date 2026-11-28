@@ -452,10 +452,12 @@ class AlarmThresholdDescription(ChannelDescription):
 
 
 class AlarmThresholdSensor(ChannelSensor[AlarmThreshold, AlarmThresholdDescription]):
-    """Base class for Thermoworks channel alarm threshold sensors.
+    """Base class for the threshold of a channel's high or low alarm.
 
-    Created when the channel has the alarm. The threshold is a setting, not a measurement,
-    so it doesn't depend on the reading.
+    Each alarm set on a channel gets two entities: this sensor, showing the value the alarm
+    is set to, and an alarm binary sensor (in `binary_sensor.py`), showing whether the
+    reading has crossed it. The threshold is a setting, so this stays available without a
+    reading, for example while a probe is unplugged.
     """
 
     _attr_suggested_display_precision = 0
