@@ -1,8 +1,8 @@
-"""Sensors representing a Thermoworks thermometer.
+"""Sensors for Thermoworks devices, their channels and fan accessories.
 
-Each sensor's `parse` method builds a view of everything it shows from a device, channel or fan,
-and the base classes in `entity.py` handle identity, updates and availability the same way
-for all of them.
+To add a sensor, subclass the base class for its source (`DeviceSensor`, `ChannelSensor` or
+`FanSensor`) and add it to `SENSORS` at the end of the file. `entity.py` explains how
+entities work.
 """
 from abc import abstractmethod
 from dataclasses import dataclass
@@ -92,16 +92,14 @@ async def async_setup_entry(
             for source in sensor.sources(device):
                 entity = sensor.build(hass, coordinator, source)
                 if entity is None:
+                    # Devices don't all report the same fields, so this is how to find out
+                    # why a sensor someone expected wasn't created
                     _LOGGER.debug("Not creating %s sensor for device %s",
                                   sensor.suffix, device.display_name())
                     continue
                 new_entities.append(entity)
 
-    if len(new_entities) > 0:
-        _LOGGER.debug("New entities to create: %d", len(new_entities))
-        async_add_entities(new_entities)
-    else:
-        _LOGGER.debug("No new entities created")
+    async_add_entities(new_entities)
 
 
 class DeviceSensor[R](ThermoworksDeviceEntity[R], SensorEntity):

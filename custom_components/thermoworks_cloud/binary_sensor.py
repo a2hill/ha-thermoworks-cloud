@@ -1,7 +1,12 @@
-"""Binary sensors for Thermoworks Cloud fan accessories and channel alarms."""
+"""Binary sensors for Thermoworks fan accessories and channel alarms.
+
+To add one, subclass the base class for its source and add it to `BINARY_SENSORS` at the
+end of the file. `entity.py` explains how entities work.
+"""
 
 from abc import abstractmethod
 from dataclasses import dataclass
+import logging
 
 from homeassistant.components.binary_sensor import (
     ENTITY_ID_FORMAT,
@@ -16,6 +21,8 @@ from .const import DOMAIN
 from .coordinator import ThermoworksCoordinator
 from .entity import ChannelDescription, ThermoworksChannelEntity, ThermoworksFanEntity, View
 from .models import ThermoworksAlarm, ThermoworksChannel, ThermoworksFan, Unit
+
+_LOGGER: logging.Logger = logging.getLogger(__package__)
 
 
 async def async_setup_entry(
@@ -34,8 +41,13 @@ async def async_setup_entry(
         for binary_sensor in BINARY_SENSORS:
             for source in binary_sensor.sources(device):
                 entity = binary_sensor.build(hass, coordinator, source)
-                if entity is not None:
-                    new_entities.append(entity)
+                if entity is None:
+                    # Devices don't all report the same fields, so this is how to find out
+                    # why a binary sensor someone expected wasn't created
+                    _LOGGER.debug("Not creating %s binary sensor for device %s",
+                                  binary_sensor.suffix, device.display_name())
+                    continue
+                new_entities.append(entity)
 
     async_add_entities(new_entities)
 
