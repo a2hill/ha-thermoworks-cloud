@@ -119,10 +119,8 @@ class ThermoworksAlarm:
     units: Unit | None
 
     @classmethod
-    def from_api_alarm(cls, alarm: Alarm | None) -> "ThermoworksAlarm | None":
-        """Parse an API alarm, if the channel has one."""
-        if alarm is None:
-            return None
+    def from_api_alarm(cls, alarm: Alarm) -> "ThermoworksAlarm":
+        """Parse an API alarm."""
         return cls(
             enabled=alarm.enabled,
             alarming=alarm.alarming,
@@ -175,8 +173,15 @@ class ThermoworksChannel:
             reading=_valid_reading(channel),
             status=channel.status,
             label=channel.label,
-            alarm_high=ThermoworksAlarm.from_api_alarm(channel.alarm_high),
-            alarm_low=ThermoworksAlarm.from_api_alarm(channel.alarm_low),
+            # None when the channel doesn't have that alarm
+            alarm_high=(
+                ThermoworksAlarm.from_api_alarm(channel.alarm_high)
+                if channel.alarm_high is not None else None
+            ),
+            alarm_low=(
+                ThermoworksAlarm.from_api_alarm(channel.alarm_low)
+                if channel.alarm_low is not None else None
+            ),
             id=channel.id,
             enabled=channel.enabled,
             probe_failed=channel.probe_failed,
