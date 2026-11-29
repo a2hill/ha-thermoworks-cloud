@@ -97,6 +97,11 @@ GET_DEVICES_LOW_ALARM_RESPONSE["devices"][0]["channels"][0].update({
     "alarming": True,
 })
 GET_DEVICES_LOW_ALARM_RESPONSE["devices"][0]["channels"][0]["alarmLow"]["alarming"] = True
+GET_DEVICES_NO_MIN_MAX_RESPONSE = deepcopy(GET_DEVICES_RESPONSE)
+GET_DEVICES_NO_MIN_MAX_RESPONSE["devices"][0]["channels"][0].update({
+    "minimum": None,
+    "maximum": None,
+})
 
 
 class ApiTestObject:

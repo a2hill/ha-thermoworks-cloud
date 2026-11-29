@@ -79,6 +79,12 @@
       },
       "low_alarm_threshold": {
         "name": "Low Alarm Threshold"
+      },
+      "minimum": {
+        "name": "Minimum"
+      },
+      "maximum": {
+        "name": "Maximum"
       }
     }
   }

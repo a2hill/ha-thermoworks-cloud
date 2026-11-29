@@ -50,6 +50,11 @@ HA_UNITS: dict[Unit, str] = {
 TEMPERATURE_UNITS = (Unit.FAHRENHEIT, Unit.CELSIUS)
 
 
+def _device_class(unit: str) -> SensorDeviceClass:
+    """Return the device class of a channel value in one of the units in `HA_UNITS`."""
+    return SensorDeviceClass.HUMIDITY if unit == PERCENTAGE else SensorDeviceClass.TEMPERATURE
+
+
 def _channel_attributes(channel: ThermoworksChannel) -> dict[str, Any]:
     """Return the channel metadata shown on its measurement sensors."""
     return {
@@ -484,11 +489,7 @@ class AlarmThresholdSensor(ChannelSensor[AlarmThreshold, AlarmThresholdDescripti
     def _describe(self, description: AlarmThresholdDescription) -> None:
         super()._describe(description)
         self._attr_native_unit_of_measurement = description.unit
-        self._attr_device_class = (
-            SensorDeviceClass.HUMIDITY
-            if description.unit == PERCENTAGE
-            else SensorDeviceClass.TEMPERATURE
-        )
+        self._attr_device_class = _device_class(description.unit)
 
     def _apply(self, entity_state: AlarmThreshold) -> None:
         self._attr_native_value = entity_state.value
@@ -530,6 +531,82 @@ class LowAlarmThresholdSensor(AlarmThresholdSensor):
         self._attr_name = f"{description.name} Low Alarm Threshold"
 
 
+@dataclass(frozen=True)
+class MinMaxDescription(ChannelDescription):
+    """A channel's name, and the unit its readings are in."""
+
+    unit: str
+
+
+class MinMaxSensor(ChannelSensor[float, MinMaxDescription]):
+    """Base class for the lowest or highest reading on a channel.
+
+    These are the MIN and MAX the ThermoWorks app shows for each probe. They cover the time
+    since someone last reset them in the app, not all time, and the API doesn't say when that
+    was. ThermoWorks' values are used rather than ones worked out from Home Assistant's
+    history, which only has a reading per poll and so misses peaks between polls.
+
+    Created for every channel, even before it has a value.
+    """
+
+    @classmethod
+    @abstractmethod
+    def _value(cls, channel: ThermoworksChannel) -> float | None:
+        """Return the minimum or maximum this sensor shows."""
+
+    @classmethod
+    def parse(cls, channel: ThermoworksChannel) -> View[float, MinMaxDescription] | None:
+        units = channel.units
+        if units is None:
+            # Not a unit HA knows, like the measurement and alarm threshold sensors
+            return None
+        return View(
+            entity_state=cls._value(channel),
+            # The API reports minimum and maximum in the channel's units
+            description=MinMaxDescription(name=channel.display_name(), unit=HA_UNITS[units]),
+        )
+
+    def _describe(self, description: MinMaxDescription) -> None:
+        super()._describe(description)
+        self._attr_native_unit_of_measurement = description.unit
+        self._attr_device_class = _device_class(description.unit)
+
+    def _apply(self, entity_state: float) -> None:
+        self._attr_native_value = entity_state
+
+
+class MinimumSensor(MinMaxSensor):
+    """The channel's lowest reading since it was last reset."""
+
+    suffix = "minimum"
+
+    _attr_translation_key = "minimum"
+
+    @classmethod
+    def _value(cls, channel: ThermoworksChannel) -> float | None:
+        return channel.minimum
+
+    def _describe(self, description: MinMaxDescription) -> None:
+        super()._describe(description)
+        self._attr_name = f"{description.name} Minimum"
+
+
+class MaximumSensor(MinMaxSensor):
+    """The channel's highest reading since it was last reset."""
+
+    suffix = "maximum"
+
+    _attr_translation_key = "maximum"
+
+    @classmethod
+    def _value(cls, channel: ThermoworksChannel) -> float | None:
+        return channel.maximum
+
+    def _describe(self, description: MinMaxDescription) -> None:
+        super()._describe(description)
+        self._attr_name = f"{description.name} Maximum"
+
+
 # Every sensor type. Each is created for the sources on a device that have it.
 SENSORS: list[type[DeviceSensor[Any] | FanSensor[Any, Any] | ChannelSensor[Any, Any]]] = [
     BatterySensor,
@@ -542,4 +619,6 @@ SENSORS: list[type[DeviceSensor[Any] | FanSensor[Any, Any] | ChannelSensor[Any, 
     TemperatureSensor,
     HighAlarmThresholdSensor,
     LowAlarmThresholdSensor,
+    MinimumSensor,
+    MaximumSensor,
 ]
