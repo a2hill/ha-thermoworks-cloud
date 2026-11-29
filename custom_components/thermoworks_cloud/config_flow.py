@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from aiohttp import ClientError
-import voluptuous as vol
+import probatio as vol
 
 from homeassistant import config_entries
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, CONF_SCAN_INTERVAL
@@ -152,8 +152,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except Exception as e:
                 _LOGGER.exception(f"Unexpected exception: {e}")
                 errors["base"] = "unknown"
-
-            if "base" not in errors:
+            # The try's else: runs only if validate_input didn't raise. It's outside the try
+            # so the AbortFlow from _abort_if_unique_id_configured isn't caught as "unknown".
+            else:
                 await self.async_set_unique_id(info.get("user"))
                 self._abort_if_unique_id_configured()
                 entry_data = {

@@ -7,11 +7,8 @@ end of the file. `entity.py` explains how entities work.
 from abc import abstractmethod
 from dataclasses import dataclass
 
-from homeassistant.components.binary_sensor import (
-    ENTITY_ID_FORMAT,
-    BinarySensorDeviceClass,
-    BinarySensorEntity,
-)
+from homeassistant.components.binary_sensor import ENTITY_ID_FORMAT, BinarySensorEntity
+from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
