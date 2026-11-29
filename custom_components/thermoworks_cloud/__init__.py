@@ -87,7 +87,7 @@ def _async_register_devices(
     registry = dr.async_get(hass)
     # async_get_or_create creates a device the first time, then only writes when a detail changed
     for device in coordinator.data.devices.values():
-        registry.async_get_or_create(
+        gateway_entry = registry.async_get_or_create(
             config_entry_id=entry.entry_id,
             identifiers={(DOMAIN, device.ha_device_identifier)},
             name=device.label,
@@ -103,7 +103,7 @@ def _async_register_devices(
                 identifiers={(DOMAIN, device.fan.ha_device_identifier)},
                 name=device.fan.name,
                 manufacturer=MANUFACTURER,
-                via_device=(DOMAIN, device.fan.gateway_ha_device_identifier),
+                via_device_id=gateway_entry.id,
             )
 
 

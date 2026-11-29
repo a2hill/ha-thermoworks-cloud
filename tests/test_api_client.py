@@ -897,9 +897,14 @@ async def test_fan_is_registered_under_its_gateway(
     api_test_object.respond_to_devices(body=response)
 
     # Act
-    await _set_up(hass, entry)
+    # Capture HA's device-registry deprecation reports during registration. The old
+    # via_device argument still links the fan correctly, so the relationship check
+    # below alone would pass even while HA reports the deprecated call.
+    with patch("homeassistant.helpers.device_registry.report_usage") as report_usage:
+        await _set_up(hass, entry)
 
     # Assert
+    report_usage.assert_not_called()
     gateway = _registered_device(hass, entry, dr.format_mac(TEST_SERIAL))
     fan = _registered_device(hass, entry, f"{dr.format_mac(TEST_SERIAL)}-fan")
     assert fan.name == fan_name
