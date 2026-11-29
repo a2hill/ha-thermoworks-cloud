@@ -13,7 +13,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
@@ -53,6 +53,7 @@ from tests.api_test_object import (
     GET_DEVICES_UNKNOWN_CHANNEL_METADATA_RESPONSE,
     GET_DEVICES_DISTINCT_CHANNEL_ID_RESPONSE,
     GET_DEVICES_LOW_ALARM_RESPONSE,
+    GET_DEVICES_NO_MIN_MAX_RESPONSE,
     TEST_ACCOUNT_ID,
     TEST_API_KEY,
     TEST_ETAG,
@@ -62,6 +63,8 @@ from tests.api_test_object import (
 
 TEMPERATURE_ENTITY = "sensor.12_34_56_78_90_ab_ch_1_temperature"
 HIGH_THRESHOLD_ENTITY = "sensor.12_34_56_78_90_ab_ch_1_high_alarm_threshold"
+MINIMUM_ENTITY = "sensor.12_34_56_78_90_ab_ch_1_minimum"
+MAXIMUM_ENTITY = "sensor.12_34_56_78_90_ab_ch_1_maximum"
 HIGH_ALARM_ENTITY = "binary_sensor.12_34_56_78_90_ab_ch_1_high_alarm"
 LOW_ALARM_ENTITY = "binary_sensor.12_34_56_78_90_ab_ch_1_low_alarm"
 BATTERY_ENTITY = "sensor.12_34_56_78_90_ab_battery"
@@ -1223,3 +1226,70 @@ async def test_disconnected_fan_values_are_unavailable(
         assert state is not None, entity_id
         assert state.state == "unavailable", entity_id
 
+
+
+async def test_minimum_and_maximum_show_the_apps_values(
+    hass: HomeAssistant, api_test_object: ApiTestObject
+) -> None:
+    """Each channel shows the minimum and maximum the API reports, in the channel's unit."""
+
+    # Setup
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    entry = _api_key_entry(hass)
+    channel = GET_DEVICES_RESPONSE["devices"][0]["channels"][0]
+
+    # Act
+    await _set_up(hass, entry)
+
+    # Assert
+    for entity_id, value, name in (
+        (MINIMUM_ENTITY, channel["minimum"], "Freezer (Ch. 1) Minimum"),
+        (MAXIMUM_ENTITY, channel["maximum"], "Freezer (Ch. 1) Maximum"),
+    ):
+        state = hass.states.get(entity_id)
+        assert state is not None, entity_id
+        assert float(state.state) == value, entity_id
+        assert state.attributes["unit_of_measurement"] == "°F", entity_id
+        assert state.attributes["device_class"] == "temperature", entity_id
+        assert state.attributes["friendly_name"] == f"Kitchen {name}", entity_id
+
+
+async def test_minimum_and_maximum_are_converted_to_the_systems_unit(
+    hass: HomeAssistant, api_test_object: ApiTestObject
+) -> None:
+    """Like the reading, they're shown in the user's unit, not the channel's."""
+
+    # Setup
+    hass.config.units = METRIC_SYSTEM
+    entry = _api_key_entry(hass)
+
+    # Act
+    await _set_up(hass, entry)
+
+    # Assert
+    maximum = hass.states.get(MAXIMUM_ENTITY)
+    assert maximum is not None
+    # 69.5°F
+    assert float(maximum.state) == pytest.approx(20.8, abs=0.05)
+    assert maximum.attributes["unit_of_measurement"] == "°C"
+
+
+async def test_unreported_minimum_and_maximum_are_unavailable(
+    hass: HomeAssistant, api_test_object: ApiTestObject
+) -> None:
+    """Without a value from the API there's nothing to show, so they're unavailable."""
+
+    # Setup
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    entry = _api_key_entry(hass)
+    api_test_object.respond_to_devices(body=GET_DEVICES_NO_MIN_MAX_RESPONSE)
+
+    # Act
+    await _set_up(hass, entry)
+
+    # Assert
+    for entity_id in (MINIMUM_ENTITY, MAXIMUM_ENTITY):
+        state = hass.states.get(entity_id)
+        assert state is not None, entity_id
+        assert state.state == "unavailable", entity_id
+        assert state.attributes["unit_of_measurement"] == "°F", entity_id

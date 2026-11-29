@@ -33,6 +33,7 @@ from thermoworks_cloud.models import (
     DeviceChannel,
     Fan,
     FanState,
+    MinMaxReading,
 )
 
 from .exceptions import MissingRequiredAttributeError
@@ -109,6 +110,13 @@ def _valid_reading(channel: DeviceChannel) -> float | None:
     return float(channel.value)
 
 
+def _min_max_value(min_max: MinMaxReading | None) -> float | None:
+    """Return the value of a channel's minimum or maximum, or None if it isn't reported."""
+    if min_max is None or min_max.reading is None or min_max.reading.value is None:
+        return None
+    return float(min_max.reading.value)
+
+
 @dataclass(frozen=True)
 class ThermoworksAlarm:
     """A channel's high or low alarm."""
@@ -152,6 +160,10 @@ class ThermoworksChannel:
     alarming: bool | None = None
     last_telemetry_saved: datetime | None = None
     last_seen: datetime | None = None
+    # The lowest and highest readings since they were last reset in the ThermoWorks app, in
+    # the channel's units
+    minimum: float | None = None
+    maximum: float | None = None
 
     @classmethod
     def from_api_channel(
@@ -191,6 +203,8 @@ class ThermoworksChannel:
             alarming=channel.alarming,
             last_telemetry_saved=channel.last_telemetry_saved,
             last_seen=channel.last_seen,
+            minimum=_min_max_value(channel.minimum),
+            maximum=_min_max_value(channel.maximum),
         )
 
     def display_name(self) -> str:
