@@ -6,7 +6,6 @@ import logging
 from typing import Any
 
 from aiohttp import ClientError
-# Not voluptuous: Home Assistant's flow methods are typed to take probatio schemas
 import probatio as vol
 
 from homeassistant import config_entries
