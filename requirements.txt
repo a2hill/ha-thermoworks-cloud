@@ -1,3 +1,5 @@
 thermoworks_cloud==2.0.1
 homeassistant==2026.10.2
 pytest-homeassistant-custom-component==0.13.373
+# Pinned so a pyright release with new checks doesn't start failing CI on its own
+pyright==1.1.414

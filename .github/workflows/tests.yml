@@ -21,9 +21,6 @@ jobs:
         run: python -m pip install -r requirements.txt pytest
       - name: Run tests
         run: python -m pytest -q
-      # Settings are in pyrightconfig.json. The version is pinned so a pyright release
-      # with new checks doesn't start failing CI on its own.
+      # Settings are in pyrightconfig.json
       - name: Check types
-        run: |
-          python -m pip install pyright==1.1.414
-          pyright
+        run: pyright
