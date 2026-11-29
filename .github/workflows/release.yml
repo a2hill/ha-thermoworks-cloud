@@ -16,7 +16,7 @@ jobs:
       actions: read # To look up the Tests runs for this commit
       contents: write # To create the release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check for passing Tests
         env:
           GH_TOKEN: ${{ github.token }}
