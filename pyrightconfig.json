@@ -1,0 +1,11 @@
+{
+  "include": ["custom_components/thermoworks_cloud"],
+  "pythonVersion": "3.14",
+  "typeCheckingMode": "standard",
+  // Home Assistant's Entity declares properties like `available` and `device_info` as
+  // cached_property, while CoordinatorEntity and other base classes override them with
+  // plain properties. Every entity that mixes those bases, and every entity overriding
+  // them with @property the way HA's docs show, trips this check. It reports HA's own
+  // class layout rather than mistakes in our code, so it's turned off.
+  "reportIncompatibleVariableOverride": "none"
+}
