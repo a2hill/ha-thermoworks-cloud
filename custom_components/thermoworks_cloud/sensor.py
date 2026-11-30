@@ -11,7 +11,6 @@ import logging
 from typing import Any
 
 from homeassistant.components.sensor import (
-    ENTITY_ID_FORMAT,
     SensorDeviceClass,
     SensorEntity,
     SensorStateClass,
@@ -94,15 +93,13 @@ async def async_setup_entry(
 
         # SENSORS is at the end of the file, after the classes it lists
         for sensor in SENSORS:
-            new_entities.extend(sensor.build_all(hass, coordinator, device))
+            new_entities.extend(sensor.build_all(coordinator, device))
 
     async_add_entities(new_entities)
 
 
 class DeviceSensor[R](ThermoworksDeviceEntity[R], SensorEntity):
     """Base class for sensors on the device itself."""
-
-    entity_id_format = ENTITY_ID_FORMAT
 
     _attr_has_entity_name = True
 
@@ -237,8 +234,6 @@ class FanSensor[R, D = None](ThermoworksFanEntity[R, D], SensorEntity):
     fan still reports its last state and set temperature, which aren't current.
     """
 
-    entity_id_format = ENTITY_ID_FORMAT
-
     _attr_has_entity_name = True
 
 
@@ -325,8 +320,6 @@ class ChannelSensor[R, D: ChannelDescription = ChannelDescription](
 ):
     """Base class for thermoworks channel sensors."""
 
-    entity_id_format = ENTITY_ID_FORMAT
-
     # https://developers.home-assistant.io/docs/core/entity/sensor/#available-state-classes
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_has_entity_name = True
@@ -336,8 +329,7 @@ class ChannelSensor[R, D: ChannelDescription = ChannelDescription](
     _attr_suggested_display_precision = 1
 
     def _describe(self, description: D) -> None:
-        # Named after the channel, not the device
-        self._attr_name = description.name.capitalize()
+        # Named after the channel, through each sensor's translation key
         self._attr_translation_placeholders = {"channel_name": description.name}
 
 
@@ -390,7 +382,7 @@ class MeasurementSensor(ChannelSensor[Measurement, MeasurementDescription]):
         return View(
             entity_state=measurement,
             description=MeasurementDescription(
-                name=channel.display_name(), unit=HA_UNITS[units]
+                name=channel.entity_name, unit=HA_UNITS[units]
             ),
         )
 
@@ -444,9 +436,12 @@ class AlarmThreshold:
 
 @dataclass(frozen=True)
 class AlarmThresholdDescription(ChannelDescription):
-    """A channel's name, and the unit its alarm threshold is in."""
+    """A channel's name, the unit its alarm threshold is in, and whether the alarm is on."""
 
     unit: str
+    # An alarm that is off when the entity is created starts disabled. The ThermoWorks app
+    # cannot set the alarms of some channels, such as the sensors along an RFX MEAT probe.
+    enabled_by_default: bool
 
 
 class AlarmThresholdSensor(ChannelSensor[AlarmThreshold, AlarmThresholdDescription]):
@@ -482,12 +477,16 @@ class AlarmThresholdSensor(ChannelSensor[AlarmThreshold, AlarmThresholdDescripti
         return View(
             entity_state=AlarmThreshold(alarm.value, alarm.enabled, alarm.alarming),
             description=AlarmThresholdDescription(
-                name=channel.display_name(), unit=HA_UNITS[units]
+                name=channel.entity_name,
+                unit=HA_UNITS[units],
+                enabled_by_default=alarm.enabled is True,
             ),
         )
 
     def _describe(self, description: AlarmThresholdDescription) -> None:
         super()._describe(description)
+        # Only read when the entity is first registered
+        self._attr_entity_registry_enabled_default = description.enabled_by_default
         self._attr_native_unit_of_measurement = description.unit
         self._attr_device_class = _device_class(description.unit)
 
@@ -510,10 +509,6 @@ class HighAlarmThresholdSensor(AlarmThresholdSensor):
     def _alarm(cls, channel: ThermoworksChannel) -> ThermoworksAlarm | None:
         return channel.alarm_high
 
-    def _describe(self, description: AlarmThresholdDescription) -> None:
-        super()._describe(description)
-        self._attr_name = f"{description.name} High Alarm Threshold"
-
 
 class LowAlarmThresholdSensor(AlarmThresholdSensor):
     """The channel's low alarm threshold."""
@@ -525,10 +520,6 @@ class LowAlarmThresholdSensor(AlarmThresholdSensor):
     @classmethod
     def _alarm(cls, channel: ThermoworksChannel) -> ThermoworksAlarm | None:
         return channel.alarm_low
-
-    def _describe(self, description: AlarmThresholdDescription) -> None:
-        super()._describe(description)
-        self._attr_name = f"{description.name} Low Alarm Threshold"
 
 
 @dataclass(frozen=True)
@@ -563,7 +554,7 @@ class MinMaxSensor(ChannelSensor[float, MinMaxDescription]):
         return View(
             entity_state=cls._value(channel),
             # The API reports minimum and maximum in the channel's units
-            description=MinMaxDescription(name=channel.display_name(), unit=HA_UNITS[units]),
+            description=MinMaxDescription(name=channel.entity_name, unit=HA_UNITS[units]),
         )
 
     def _describe(self, description: MinMaxDescription) -> None:
@@ -586,10 +577,6 @@ class MinimumSensor(MinMaxSensor):
     def _value(cls, channel: ThermoworksChannel) -> float | None:
         return channel.minimum
 
-    def _describe(self, description: MinMaxDescription) -> None:
-        super()._describe(description)
-        self._attr_name = f"{description.name} Minimum"
-
 
 class MaximumSensor(MinMaxSensor):
     """The channel's highest reading since it was last reset."""
@@ -601,10 +588,6 @@ class MaximumSensor(MinMaxSensor):
     @classmethod
     def _value(cls, channel: ThermoworksChannel) -> float | None:
         return channel.maximum
-
-    def _describe(self, description: MinMaxDescription) -> None:
-        super()._describe(description)
-        self._attr_name = f"{description.name} Maximum"
 
 
 # Every sensor type. Each is created for the sources on a device that have it.

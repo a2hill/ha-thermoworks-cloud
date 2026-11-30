@@ -50,10 +50,10 @@
         "name": "Connected"
       },
       "high_alarm": {
-        "name": "High Alarm"
+        "name": "{channel_name} high alarm"
       },
       "low_alarm": {
-        "name": "Low Alarm"
+        "name": "{channel_name} low alarm"
       }
     },
     "number": {
@@ -72,10 +72,10 @@
         "name": "Transmit Interval"
       },
       "temperature": {
-        "name": "{channel_name} Temperature"
+        "name": "{channel_name} temperature"
       },
       "humidity": {
-        "name": "{channel_name} Humidity"
+        "name": "{channel_name} humidity"
       },
       "signal": {
         "name": "Signal Strength"
@@ -87,16 +87,16 @@
         "name": "Set Temperature"
       },
       "high_alarm_threshold": {
-        "name": "High Alarm Threshold"
+        "name": "{channel_name} high alarm threshold"
       },
       "low_alarm_threshold": {
-        "name": "Low Alarm Threshold"
+        "name": "{channel_name} low alarm threshold"
       },
       "minimum": {
-        "name": "Minimum"
+        "name": "{channel_name} minimum"
       },
       "maximum": {
-        "name": "Maximum"
+        "name": "{channel_name} maximum"
       }
     }
   }
