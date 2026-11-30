@@ -35,7 +35,8 @@ It may be desirable to change the scan interval based on the activity that the d
 
 #### Tips
 * Polling more often than your device sends readings to the cloud does not give you fresher data. How often a device sends depends on the device:
-    * An RFX MEAT probe sends when its temperature changes by its **Temperature-Based Transmission Interval** (1.0°, 1.5° or 3.0°, set per probe in the ThermoWorks app). Its **Transmit Interval** sensor always shows 60 seconds and does not reflect this setting.
+    * An RFX MEAT probe off its dock sends about every 30 seconds at a steady temperature, and as often as every 8 seconds while its temperature changes quickly. The faster sending appears to follow its **Temperature-Based Transmission Interval** (1.0°, 1.5° or 3.0°, set per probe in the ThermoWorks app). Its **Transmit Interval** sensor always shows 60 seconds and does not reflect either.
+    * At a 30 second scan interval, Home Assistant shows about 4 of every 5 readings an RFX MEAT probe sends, typically 15 to 20 seconds after the probe sent them and at most about 45 seconds after. A shorter interval shows more of them, sooner.
     * For other devices, the **Transmit Interval** sensor gives a rough idea of how often the device sends readings.
 * Each poll uses part of your API key's daily budget. See [ThermoWorks API limits](#thermoworks-api-limits) before you choose a short interval.
 *  Scan interval is a configuration entity, so Home Assistant does not add it to auto-generated dashboards. You can still add it to a dashboard card yourself.
@@ -96,12 +97,13 @@ On the free plan (3,000 requests a day):
 * Paid plans with API access can poll every 15 seconds all day.
 
 ## Readings and timestamps
-* ThermoWorks keeps each channel's last reading however old it is, and so does this integration. A temperature stays at its last value while a probe is quiet, docked or out of range.
+* ThermoWorks keeps each channel's last reading however old it is, and so does this integration. A temperature stays at its last value while a probe is docked or out of range.
 * A device's **Last Seen** sensor is when the device last contacted ThermoWorks Cloud, not when a reading was taken.
 * Each temperature sensor's `last_telemetry_saved` attribute is when its reading was taken.
 
 ### RFX MEAT probes
-* A probe sends when its temperature changes (see [Tips](#tips)). A probe at a steady temperature and a probe on its dock look the same: both keep their last reading.
-* The **Battery** sensor does not show a charging icon for a docked probe, because ThermoWorks reports docked probes as discharging.
+* A probe off its dock sends at least about every 30 seconds (see [Tips](#tips)), though now and then a reading is lost and the gap is up to about 2 minutes. If its **Last Seen** is more than a few minutes old, the probe is docked or out of range.
+* A docked probe sends nothing, not even a last reading when it is put on its dock. It sends again within seconds of being taken off.
+* The **Battery** sensor keeps the last value the probe sent before it was docked, and never shows a charging icon, because ThermoWorks reports probes as discharging even while they charge on their docks.
 ## Also
 To pull data, this integration uses [python-thermoworks-cloud](https://github.com/a2hill/python-thermoworks-cloud)
