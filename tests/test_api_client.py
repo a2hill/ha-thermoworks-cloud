@@ -34,6 +34,7 @@ from tests.api_test_object import (
     GET_DEVICES_NULL_READING_RESPONSE,
     GET_DEVICES_NULL_UNITS_RESPONSE,
     GET_DEVICES_CHARGING_RESPONSE,
+    GET_DEVICES_RFX_MEAT_RESPONSE,
     GET_DEVICES_NULL_BATTERY_RESPONSE,
     GET_DEVICES_NO_DEVICES_RESPONSE,
     GET_DEVICES_FAN_RESPONSE,
@@ -768,6 +769,26 @@ async def test_charging_sensor_shows_the_battery_state(
     assert state.state == expected
     assert state.attributes.get("device_class") == "battery_charging"
     assert state.attributes.get("friendly_name") == "Kitchen Charging"
+
+
+async def test_no_charging_sensor_on_a_model_that_does_not_report_charging(
+    hass: HomeAssistant,
+    api_test_object: ApiTestObject,
+) -> None:
+    """An RFX MEAT probe always reports "discharging", so it gets no Charging sensor."""
+
+    # Setup
+    entry = _api_key_entry(hass)
+    api_test_object.respond_to_devices(body=GET_DEVICES_RFX_MEAT_RESPONSE)
+
+    # Act
+    await _set_up(hass, entry)
+
+    # Assert
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{DOMAIN}-{dr.format_mac(TEST_SERIAL)}-charging"
+    )
+    assert entity_id is None
 
 
 async def test_lost_device_field_only_affects_its_entity(

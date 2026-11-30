@@ -50,11 +50,16 @@ async def async_setup_entry(
     async_add_entities(new_entities)
 
 
+# Models whose `batteryState` does not show charging. An RFX MEAT probe charges on its
+# dock but sends nothing while docked, so it always reports "discharging".
+_NO_CHARGING_STATE_MODELS = frozenset({"rfx meat"})
+
+
 class ChargingSensor(ThermoworksDeviceEntity[bool], BinarySensorEntity):
     """Whether the device's battery is charging, from the API's `batteryState`.
 
-    Created when the device reports a battery state. Named "Charging" by Home Assistant
-    from the device class.
+    Created when the device reports a battery state, except on models known not to report
+    charging. Named "Charging" by Home Assistant from the device class.
     """
 
     suffix = "charging"
@@ -66,6 +71,8 @@ class ChargingSensor(ThermoworksDeviceEntity[bool], BinarySensorEntity):
     @classmethod
     def parse(cls, device: ThermoworksDevice) -> View[bool, None] | None:
         if device.battery_state is None:
+            return None
+        if (device.device_name or "").lower() in _NO_CHARGING_STATE_MODELS:
             return None
         return View(entity_state=device.battery_state == "charging", description=None)
 

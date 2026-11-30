@@ -151,6 +151,9 @@ class ApiTestObject:
         )
 GET_DEVICES_CHARGING_RESPONSE = deepcopy(GET_DEVICES_RESPONSE)
 GET_DEVICES_CHARGING_RESPONSE["devices"][0]["batteryState"] = "charging"
+# An RFX MEAT probe, which reports "discharging" even while it charges on its dock
+GET_DEVICES_RFX_MEAT_RESPONSE = deepcopy(GET_DEVICES_RESPONSE)
+GET_DEVICES_RFX_MEAT_RESPONSE["devices"][0].update({"model": "rfx meat", "type": "rfx"})
 # The battery reading drops out while other device and channel values keep changing
 GET_DEVICES_NULL_BATTERY_RESPONSE = deepcopy(GET_DEVICES_RESPONSE)
 GET_DEVICES_NULL_BATTERY_RESPONSE["devices"][0].update({"battery": None, "wifiSignal": -70})
