@@ -52,5 +52,23 @@ actions:
       value: "{{ 15 if is_state('input_boolean.cook_mode', 'on') else 1800 }}"
 mode: restart
 ```
+
+### Request budget
+A ThermoWorks Cloud entry has diagnostic entities for its API key's daily request budget, on the same device as **Scan interval**. ThermoWorks does not report the daily count, so the integration counts each request it makes with the key, saves the count across restarts, and starts again at midnight UTC, when ThermoWorks resets it. Requests made with the same key by anything else are not counted.
+
+| Entity | What it shows |
+|---|---|
+| Requests today | Requests the integration has made with the key since midnight UTC. |
+| Requests remaining | The daily limit minus requests today. |
+| Rate limit per day | The key's daily limit, read from ThermoWorks once a day. |
+| Requests reset | When the daily count resets (midnight UTC). |
+| Requests exhausted | When the remaining requests run out at the current scan interval, or the reset if they last until then. |
+| Sustainable interval | The shortest scan interval whose requests last until the reset. |
+| Rate limited | On while ThermoWorks answers "rate limited"; its `retry_after` attribute is how long it asked to wait. |
+
+Rate limit per minute, Recommended poll interval, API tier and Last request are also available, disabled by default.
+
+An automation can follow **Sustainable interval**, for example by setting **Scan interval** to it whenever it rises above the current one, so the budget lasts until the reset.
+
 ## Also
 To pull data, this integration uses [python-thermoworks-cloud](https://github.com/a2hill/python-thermoworks-cloud)
