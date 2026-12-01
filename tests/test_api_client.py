@@ -54,6 +54,7 @@ from tests.api_test_object import (
     GET_DEVICES_DISTINCT_CHANNEL_ID_RESPONSE,
     GET_DEVICES_LOW_ALARM_RESPONSE,
     GET_DEVICES_NO_MIN_MAX_RESPONSE,
+    GET_DEVICES_RFX_MEAT_RESPONSE,
     TEST_ACCOUNT_ID,
     TEST_API_KEY,
     TEST_ETAG,
@@ -61,19 +62,19 @@ from tests.api_test_object import (
     ApiTestObject,
 )
 
-TEMPERATURE_ENTITY = "sensor.12_34_56_78_90_ab_ch_1_temperature"
-HIGH_THRESHOLD_ENTITY = "sensor.12_34_56_78_90_ab_ch_1_high_alarm_threshold"
-MINIMUM_ENTITY = "sensor.12_34_56_78_90_ab_ch_1_minimum"
-MAXIMUM_ENTITY = "sensor.12_34_56_78_90_ab_ch_1_maximum"
-HIGH_ALARM_ENTITY = "binary_sensor.12_34_56_78_90_ab_ch_1_high_alarm"
-LOW_ALARM_ENTITY = "binary_sensor.12_34_56_78_90_ab_ch_1_low_alarm"
-BATTERY_ENTITY = "sensor.12_34_56_78_90_ab_battery"
-SIGNAL_ENTITY = "sensor.12_34_56_78_90_ab_signal"
+TEMPERATURE_ENTITY = "sensor.kitchen_freezer_temperature"
+HIGH_THRESHOLD_ENTITY = "sensor.kitchen_freezer_high_alarm_threshold"
+MINIMUM_ENTITY = "sensor.kitchen_freezer_minimum"
+MAXIMUM_ENTITY = "sensor.kitchen_freezer_maximum"
+HIGH_ALARM_ENTITY = "binary_sensor.kitchen_freezer_high_alarm"
+LOW_ALARM_ENTITY = "binary_sensor.kitchen_freezer_low_alarm"
+BATTERY_ENTITY = "sensor.kitchen_battery"
+SIGNAL_ENTITY = "sensor.kitchen_signal_strength"
 DEVICE_ENTITIES = (
     BATTERY_ENTITY,
     SIGNAL_ENTITY,
-    "sensor.12_34_56_78_90_ab_last_seen",
-    "sensor.12_34_56_78_90_ab_transmit_interval",
+    "sensor.kitchen_last_seen",
+    "sensor.kitchen_transmit_interval",
 )
 
 
@@ -912,7 +913,12 @@ async def test_fan_is_registered_under_its_gateway(
     fan = _registered_device(hass, entry, f"{dr.format_mac(TEST_SERIAL)}-fan")
     assert fan.name == fan_name
     assert fan.via_device_id == gateway.id
-    fan_state = hass.states.get("sensor.12_34_56_78_90_ab_fan_state")
+    # The unlabeled gateway's entity id is not named after Kitchen
+    fan_state_id = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{DOMAIN}-{dr.format_mac(TEST_SERIAL)}-fan-state"
+    )
+    assert fan_state_id is not None
+    fan_state = hass.states.get(fan_state_id)
     assert fan_state is not None
     assert fan_state.state == "Blowing"
 
@@ -929,7 +935,7 @@ async def test_last_seen_is_reported_in_utc(
     await _set_up(hass, entry)
 
     # Assert
-    state = hass.states.get("sensor.12_34_56_78_90_ab_last_seen")
+    state = hass.states.get("sensor.kitchen_last_seen")
     assert state is not None
     # Home Assistant shows timestamps to the second
     assert dt_util.parse_datetime(state.state) == datetime(
@@ -942,15 +948,15 @@ async def test_last_seen_is_reported_in_utc(
     [
         pytest.param(
             GET_DEVICES_FAN_NO_STATE_RESPONSE,
-            {"binary_sensor.12_34_56_78_90_ab_fan_connected": "on",
-             "sensor.12_34_56_78_90_ab_fan_state": "unknown"},
+            {"binary_sensor.kitchen_fan_connected": "on",
+             "sensor.kitchen_fan_state": "unknown"},
             id="no-fan-state",
         ),
         pytest.param(
             GET_DEVICES_FAN_NO_CONNECTION_RESPONSE,
-            {"binary_sensor.12_34_56_78_90_ab_fan_connected": "unknown",
+            {"binary_sensor.kitchen_fan_connected": "unknown",
              # Not known to be connected, so its values aren't shown as current
-             "sensor.12_34_56_78_90_ab_fan_state": "unavailable"},
+             "sensor.kitchen_fan_state": "unavailable"},
             id="no-fan-connection",
         ),
     ],
@@ -975,7 +981,6 @@ async def test_unreported_fan_values_are_unknown(
         state = hass.states.get(entity_id)
         assert state is not None, entity_id
         assert state.state == value, entity_id
-
 
 
 async def test_every_entity_attaches_to_a_registered_device(
@@ -1019,17 +1024,17 @@ async def test_channel_entities_are_named_after_their_channel(
     entry = _api_key_entry(hass)
     api_test_object.respond_to_devices(body=GET_DEVICES_NAMING_RESPONSE)
     expected = {
-        # Measurement names are capitalized, the alarm names keep the label as it is
-        "sensor.12_34_56_78_90_ab_ch_1_temperature": "Pork shoulder (ch. 1)",
-        "sensor.12_34_56_78_90_ab_ch_2_humidity": "Dry box (ch. 2)",
-        "sensor.12_34_56_78_90_ab_ch_1_high_alarm_threshold":
-            "PORK Shoulder (Ch. 1) High Alarm Threshold",
-        "binary_sensor.12_34_56_78_90_ab_ch_1_high_alarm": "PORK Shoulder (Ch. 1) High Alarm",
-        "sensor.12_34_56_78_90_ab_ch_3_temperature": "Unnamed channel (ch. 3)",
-        "sensor.12_34_56_78_90_ab_ch_4_temperature": "Unnamed channel (ch. 4)",
-        "sensor.12_34_56_78_90_ab_ch_3_high_alarm_threshold":
-            "unnamed channel (Ch. 3) High Alarm Threshold",
-        "binary_sensor.12_34_56_78_90_ab_ch_4_high_alarm": "unnamed channel (Ch. 4) High Alarm",
+        # A label is used as it is
+        "sensor.kitchen_pork_shoulder_temperature": "PORK Shoulder temperature",
+        "sensor.kitchen_dry_box_humidity": "dry box humidity",
+        "sensor.kitchen_pork_shoulder_high_alarm_threshold":
+            "PORK Shoulder high alarm threshold",
+        "binary_sensor.kitchen_pork_shoulder_high_alarm": "PORK Shoulder high alarm",
+        # A missing or empty label falls back to the channel number
+        "sensor.kitchen_ch3_temperature": "Ch3 temperature",
+        "sensor.kitchen_ch4_temperature": "Ch4 temperature",
+        "sensor.kitchen_ch3_high_alarm_threshold": "Ch3 high alarm threshold",
+        "binary_sensor.kitchen_ch4_high_alarm": "Ch4 high alarm",
     }
 
     # Act
@@ -1140,12 +1145,13 @@ async def test_disabled_alarm_is_not_active(
 ) -> None:
     """A disabled alarm isn't a problem, even if the API says it's alarming."""
 
-    # Setup
+    # Setup: the alarm is on when its entity is created, so the entity is enabled
     entry = _api_key_entry(hass)
+    await _set_up(hass, entry)
     api_test_object.respond_to_devices(body=GET_DEVICES_DISABLED_ALARM_RESPONSE)
 
     # Act
-    await _set_up(hass, entry)
+    await _poll(hass)
 
     # Assert
     high_alarm = hass.states.get(HIGH_ALARM_ENTITY)
@@ -1167,13 +1173,13 @@ async def test_fan_shows_its_values_while_connected(
     await _set_up(hass, entry)
 
     # Assert
-    connected = hass.states.get("binary_sensor.12_34_56_78_90_ab_fan_connected")
+    connected = hass.states.get("binary_sensor.kitchen_fan_connected")
     assert connected is not None
     assert connected.state == "on"
-    fan_state = hass.states.get("sensor.12_34_56_78_90_ab_fan_state")
+    fan_state = hass.states.get("sensor.kitchen_fan_state")
     assert fan_state is not None
     assert fan_state.state == "Blowing"
-    set_temperature = hass.states.get("sensor.12_34_56_78_90_ab_fan_set_temperature")
+    set_temperature = hass.states.get("sensor.kitchen_fan_set_temperature")
     assert set_temperature is not None
     assert float(set_temperature.state) == 275
     assert set_temperature.attributes["unit_of_measurement"] == "°F"
@@ -1195,7 +1201,7 @@ async def test_fan_set_temperature_keeps_its_unit_when_the_gateway_stops_reporti
     await _poll(hass)
 
     # Assert
-    set_temperature = hass.states.get("sensor.12_34_56_78_90_ab_fan_set_temperature")
+    set_temperature = hass.states.get("sensor.kitchen_fan_set_temperature")
     assert set_temperature is not None
     assert set_temperature.state == "unavailable"
     assert set_temperature.attributes["unit_of_measurement"] == "°F"
@@ -1215,19 +1221,19 @@ async def test_disconnected_fan_values_are_unavailable(
     await _set_up(hass, entry)
 
     # Assert
-    connected = hass.states.get("binary_sensor.12_34_56_78_90_ab_fan_connected")
+    connected = hass.states.get("binary_sensor.kitchen_fan_connected")
     assert connected is not None
     assert connected.state == "off"
     for entity_id in (
-        "sensor.12_34_56_78_90_ab_fan_state",
-        "sensor.12_34_56_78_90_ab_fan_set_temperature",
+        "sensor.kitchen_fan_state",
+        "sensor.kitchen_fan_set_temperature",
     ):
         state = hass.states.get(entity_id)
         assert state is not None, entity_id
         assert state.state == "unavailable", entity_id
 
 
-
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_minimum_and_maximum_show_the_apps_values(
     hass: HomeAssistant, api_test_object: ApiTestObject
 ) -> None:
@@ -1243,8 +1249,8 @@ async def test_minimum_and_maximum_show_the_apps_values(
 
     # Assert
     for entity_id, value, name in (
-        (MINIMUM_ENTITY, channel["minimum"], "Freezer (Ch. 1) Minimum"),
-        (MAXIMUM_ENTITY, channel["maximum"], "Freezer (Ch. 1) Maximum"),
+        (MINIMUM_ENTITY, channel["minimum"], "Freezer minimum"),
+        (MAXIMUM_ENTITY, channel["maximum"], "Freezer maximum"),
     ):
         state = hass.states.get(entity_id)
         assert state is not None, entity_id
@@ -1254,6 +1260,7 @@ async def test_minimum_and_maximum_show_the_apps_values(
         assert state.attributes["friendly_name"] == f"Kitchen {name}", entity_id
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_minimum_and_maximum_are_converted_to_the_systems_unit(
     hass: HomeAssistant, api_test_object: ApiTestObject
 ) -> None:
@@ -1274,6 +1281,7 @@ async def test_minimum_and_maximum_are_converted_to_the_systems_unit(
     assert maximum.attributes["unit_of_measurement"] == "°C"
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_unreported_minimum_and_maximum_are_unavailable(
     hass: HomeAssistant, api_test_object: ApiTestObject
 ) -> None:
@@ -1293,3 +1301,56 @@ async def test_unreported_minimum_and_maximum_are_unavailable(
         assert state is not None, entity_id
         assert state.state == "unavailable", entity_id
         assert state.attributes["unit_of_measurement"] == "°F", entity_id
+
+
+async def test_minimum_and_maximum_start_disabled(
+    hass: HomeAssistant, api_test_object: ApiTestObject
+) -> None:
+    """Minimum and maximum sensors are created disabled, for people to turn on if they want them."""
+
+    # Setup
+    entry = _api_key_entry(hass)
+
+    # Act
+    await _set_up(hass, entry)
+
+    # Assert
+    registry = er.async_get(hass)
+    for entity_id in (MINIMUM_ENTITY, MAXIMUM_ENTITY):
+        registry_entry = registry.async_get(entity_id)
+        assert registry_entry is not None, entity_id
+        assert registry_entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION, entity_id
+        assert hass.states.get(entity_id) is None, entity_id
+
+
+async def test_rfx_meat_channels_are_named_and_unset_alarms_start_disabled(
+    hass: HomeAssistant, api_test_object: ApiTestObject
+) -> None:
+    """Test RFX MEAT channel names, and that alarms that are off start disabled."""
+
+    # Setup
+    entry = _api_key_entry(hass)
+    api_test_object.respond_to_devices(body=GET_DEVICES_RFX_MEAT_RESPONSE)
+
+    # Act
+    await _set_up(hass, entry)
+
+    # Assert
+    for entity_id, name in {
+        "sensor.rfx_probe_red_probe_temperature": "RFX Probe Red Probe temperature",
+        "sensor.rfx_probe_red_ch2_temperature": "RFX Probe Red Ch2 temperature",
+        "binary_sensor.rfx_probe_red_probe_high_alarm": "RFX Probe Red Probe high alarm",
+    }.items():
+        state = hass.states.get(entity_id)
+        assert state is not None, entity_id
+        assert state.attributes["friendly_name"] == name, entity_id
+    registry = er.async_get(hass)
+    for entity_id, disabled in {
+        "binary_sensor.rfx_probe_red_probe_high_alarm": False,
+        "sensor.rfx_probe_red_probe_low_alarm_threshold": False,
+        "binary_sensor.rfx_probe_red_ch2_high_alarm": True,
+        "sensor.rfx_probe_red_ch2_low_alarm_threshold": True,
+    }.items():
+        registry_entry = registry.async_get(entity_id)
+        assert registry_entry is not None, entity_id
+        assert (registry_entry.disabled_by is not None) == disabled, entity_id

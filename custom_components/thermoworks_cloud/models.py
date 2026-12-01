@@ -152,6 +152,8 @@ class ThermoworksChannel:
     reading: float | None
     status: str | None = None
     label: str | None = None
+    # What the channel is, for example "computed" or "rfx meat sensor"
+    channel_type: str | None = None
     alarm_high: ThermoworksAlarm | None = None
     alarm_low: ThermoworksAlarm | None = None
     id: str | None = None
@@ -188,6 +190,7 @@ class ThermoworksChannel:
             reading=_valid_reading(channel),
             status=channel.status,
             label=channel.label,
+            channel_type=channel.type,
             # None when the channel doesn't have that alarm
             alarm_high=(
                 ThermoworksAlarm.from_api_alarm(channel.alarm_high)
@@ -211,6 +214,20 @@ class ThermoworksChannel:
         """Return the display name of the channel."""
         # {user given name} (Ch. {channel number})
         return f"{self.label or "unnamed channel"} (Ch. {self.number})"
+
+    @property
+    def entity_name(self) -> str:
+        """Return the name the channel's entities are named after, such as "Ch2".
+
+        The ThermoWorks app cannot name every channel. A channel without a label is named
+        "Ch" and its number, as the app shows it. An RFX MEAT probe's computed channel is the
+        probe's reading (labelled "PROBE" or not at all), so it is named "Probe".
+        """
+        if self.channel_type == "computed":
+            return "Probe"
+        if self.label:
+            return self.label
+        return f"Ch{self.number}"
 
 
 @dataclass(frozen=True)
