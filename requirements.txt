@@ -1,4 +1,4 @@
-thermoworks_cloud @ https://github.com/GizmoGoody/python-thermoworks-cloud/releases/download/v2.1.0.dev1/thermoworks_cloud-2.1.0.dev1-py3-none-any.whl
+thermoworks_cloud==2.0.1
 homeassistant==2026.10.2
 pytest-homeassistant-custom-component==0.13.373
 pyright==1.1.414

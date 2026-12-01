@@ -2,6 +2,9 @@
 
 from datetime import datetime, timedelta
 
+from unittest.mock import patch
+
+from aiohttp import ClientConnectionError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -130,6 +133,26 @@ async def test_every_response_counts_including_not_modified(
     # Assert
     assert _state(hass, REQUESTS_TODAY) == "4"
     assert _state(hass, REQUESTS_REMAINING) == "2996"
+
+
+async def test_request_that_never_reaches_thermoworks_is_not_counted(
+    hass: HomeAssistant, api_test_object: ApiTestObject, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test that a failed connection uses none of the budget, as ThermoWorks never saw it."""
+
+    # Setup
+    freezer.move_to(NOON)
+    await _set_up(hass, _api_key_entry(hass))
+
+    # Act
+    with patch(
+        "thermoworks_cloud.ThermoworksClient.get_devices",
+        side_effect=ClientConnectionError("no connection"),
+    ):
+        await _poll(hass, freezer)
+
+    # Assert: still the two requests from setup
+    assert _state(hass, REQUESTS_TODAY) == "2"
 
 
 async def test_count_continues_after_reload_without_reading_limits_again(

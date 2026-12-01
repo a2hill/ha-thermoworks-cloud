@@ -1,10 +1,10 @@
 """Tracks how much of a ThermoWorks API key's daily request budget the integration uses.
 
 The API reports only the per-minute budget, in the `X-RateLimit-*` headers, and nothing about
-the daily one. So the integration counts every response it gets for the key, saves the count so
+the daily one. So the integration counts every request ThermoWorks answers, saves the count so
 it survives restarts and reloads, and starts again at midnight UTC, when ThermoWorks resets it.
-Every response counts toward the daily limit, including `304 Not Modified`. Requests from
-anything else that uses the same key are not seen.
+Every answer counts toward the daily limit, including `304 Not Modified` and errors. Requests
+from anything else that uses the same key are not seen.
 
 ThermoWorks counts requests per key, so the count is saved per key rather than per config
 entry. Deleting an entry and adding the same key again the same day continues the count.
@@ -12,17 +12,19 @@ entry. Deleting an entry and adding the same key again the same day continues th
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from dataclasses import asdict, dataclass
 import hashlib
 from datetime import date, datetime, timedelta
-from http import HTTPStatus
 import math
 from typing import Any
 
+from aiohttp import ClientConnectionError
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+from thermoworks_cloud import RateLimitError
 from thermoworks_cloud.models import Account
 
 from .const import DOMAIN, MAX_SCAN_INTERVAL_SECONDS, MIN_SCAN_INTERVAL_SECONDS
@@ -114,14 +116,33 @@ class RequestBudget:
         self._limits_day = dt_util.utcnow().date()
         self._changed()
 
+    async def async_count[T](self, request: Awaitable[T]) -> T:
+        """Make a request with the key, and count it if ThermoWorks answered.
+
+        Every answer counts, whatever its status. A request that never reached ThermoWorks,
+        because the connection failed or timed out, does not.
+        """
+        try:
+            result = await request
+        except (ClientConnectionError, TimeoutError):
+            raise
+        except RateLimitError:
+            self._record_request(rate_limited=True)
+            raise
+        except Exception:
+            self._record_request(rate_limited=False)
+            raise
+        self._record_request(rate_limited=False)
+        return result
+
     @callback
-    def record_response(self, status: int) -> None:
-        """Count a response from the API, whatever its status."""
+    def _record_request(self, rate_limited: bool) -> None:
+        """Count a request ThermoWorks answered."""
         now = dt_util.utcnow()
         self._roll_over(now)
         self.requests_today += 1
         self.last_request = now
-        self.rate_limited = status == HTTPStatus.TOO_MANY_REQUESTS
+        self.rate_limited = rate_limited
         if not self.rate_limited:
             self.retry_after = None
         self._changed()

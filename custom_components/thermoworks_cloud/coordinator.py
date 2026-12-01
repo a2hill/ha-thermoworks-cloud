@@ -1,6 +1,6 @@
 """Coordinates data updates from the Thermoworks Cloud API."""
 
-from collections.abc import Iterable
+from collections.abc import Awaitable, Iterable
 from dataclasses import dataclass, field
 from datetime import timedelta
 import logging
@@ -110,7 +110,6 @@ class ThermoworksCoordinator(DataUpdateCoordinator[ThermoworksData]):
             self.client = ThermoworksClient(
                 client_session, config_entry.data[CONF_API_KEY],
                 base_url=CLOUD_PROVIDERS[self.provider]["base_url"],
-                on_response=self.budget.record_response,
             )
             self.auth_factory = None
         else:
@@ -135,7 +134,7 @@ class ThermoworksCoordinator(DataUpdateCoordinator[ThermoworksData]):
         if self.budget.limits_current:
             return
         try:
-            self.budget.set_account(await self.client.get_me())
+            self.budget.set_account(await self.budget.async_count(self.client.get_me()))
         except ApiAuthenticationError as err:
             raise ConfigEntryAuthFailed("ThermoWorks API key was rejected") from err
         except RateLimitError as err:
@@ -143,6 +142,12 @@ class ThermoworksCoordinator(DataUpdateCoordinator[ThermoworksData]):
             _LOGGER.warning("Could not read the API key's limits: %s", err)
         except Exception as err:  # pylint: disable=broad-exception-caught
             _LOGGER.warning("Could not read the API key's limits: %s", err)
+
+    async def async_request[T](self, request: Awaitable[T]) -> T:
+        """Make a request with the API key, counting it in the request budget."""
+        if self.budget is None:
+            return await request
+        return await self.budget.async_count(request)
 
     async def async_update_data(self) -> ThermoworksData:
         """Fetch data from the API and parse it.
@@ -238,7 +243,7 @@ class ThermoworksCoordinator(DataUpdateCoordinator[ThermoworksData]):
         """Fetch all devices and their channels in a single ThermoWorks API request."""
         assert self.client is not None
         try:
-            api_devices: list[Device] = await self.client.get_devices()
+            api_devices: list[Device] = await self.async_request(self.client.get_devices())
         except ApiAuthenticationError as err:
             raise ConfigEntryAuthFailed("ThermoWorks API key was rejected") from err
         except RateLimitError as err:
