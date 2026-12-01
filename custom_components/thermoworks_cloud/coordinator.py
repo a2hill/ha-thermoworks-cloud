@@ -1,12 +1,12 @@
 """Coordinates data updates from the Thermoworks Cloud API."""
 
-from collections.abc import Iterable
+from collections.abc import Awaitable, Iterable
 from dataclasses import dataclass, field
 from datetime import timedelta
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, CONF_SCAN_INTERVAL
+from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -25,11 +25,12 @@ from .const import (
     CLOUD_PROVIDERS,
     CONF_API_KEY,
     CONF_CLOUD_PROVIDER,
-    DEFAULT_SCAN_INTERVAL_SECONDS,
     DOMAIN,
     PROVIDER_THERMOWORKS,
 )
+from .budget import RequestBudget
 from .exceptions import MissingRequiredAttributeError
+from .helpers import get_scan_interval
 from .models import ThermoworksDevice
 
 _LOGGER: logging.Logger = logging.getLogger(__package__)
@@ -87,10 +88,8 @@ class ThermoworksCoordinator(DataUpdateCoordinator[ThermoworksData]):
         self.password = config_entry.data.get(CONF_PASSWORD)
         self.provider = config_entry.data.get(CONF_CLOUD_PROVIDER, PROVIDER_THERMOWORKS)
 
-        # set variables from options.  You need a default here incase options have not been set
-        self.poll_interval = config_entry.options.get(
-            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_SECONDS
-        )
+        # The scan interval option, or the provider's default when it has not been set
+        self.poll_interval = get_scan_interval(config_entry)
 
         # Initialise DataUpdateCoordinator
         super().__init__(
@@ -104,7 +103,10 @@ class ThermoworksCoordinator(DataUpdateCoordinator[ThermoworksData]):
         )
         client_session = async_get_clientsession(hass)
         self.client: ThermoworksClient | None = None
+        # Only ThermoWorks API keys have a request budget to track
+        self.budget: RequestBudget | None = None
         if self.provider == PROVIDER_THERMOWORKS and config_entry.data.get(CONF_API_KEY):
+            self.budget = RequestBudget(hass, config_entry.data[CONF_API_KEY])
             self.client = ThermoworksClient(
                 client_session, config_entry.data[CONF_API_KEY],
                 base_url=CLOUD_PROVIDERS[self.provider]["base_url"],
@@ -119,6 +121,33 @@ class ThermoworksCoordinator(DataUpdateCoordinator[ThermoworksData]):
                 referer=provider_config["referer"],
             )
         self.api = None
+
+    async def _async_setup(self) -> None:
+        """Load the request budget, and read the key's limits once a day.
+
+        Reading the limits is a request, so it is not repeated on every reload. If it fails,
+        polling still starts and the limits stay unknown until the next setup.
+        """
+        if self.budget is None or self.client is None:
+            return
+        await self.budget.async_load()
+        if self.budget.limits_current:
+            return
+        try:
+            self.budget.set_account(await self.budget.async_count(self.client.get_me()))
+        except ApiAuthenticationError as err:
+            raise ConfigEntryAuthFailed("ThermoWorks API key was rejected") from err
+        except RateLimitError as err:
+            self.budget.set_retry_after(err.retry_after)
+            _LOGGER.warning("Could not read the API key's limits: %s", err)
+        except Exception as err:  # pylint: disable=broad-exception-caught
+            _LOGGER.warning("Could not read the API key's limits: %s", err)
+
+    async def async_request[T](self, request: Awaitable[T]) -> T:
+        """Make a request with the API key, counting it in the request budget."""
+        if self.budget is None:
+            return await request
+        return await self.budget.async_count(request)
 
     async def async_update_data(self) -> ThermoworksData:
         """Fetch data from the API and parse it.
@@ -214,10 +243,12 @@ class ThermoworksCoordinator(DataUpdateCoordinator[ThermoworksData]):
         """Fetch all devices and their channels in a single ThermoWorks API request."""
         assert self.client is not None
         try:
-            api_devices: list[Device] = await self.client.get_devices()
+            api_devices: list[Device] = await self.async_request(self.client.get_devices())
         except ApiAuthenticationError as err:
             raise ConfigEntryAuthFailed("ThermoWorks API key was rejected") from err
         except RateLimitError as err:
+            if self.budget is not None:
+                self.budget.set_retry_after(err.retry_after)
             raise UpdateFailed(
                 f"Error communicating with API: {err}", retry_after=err.retry_after
             ) from err

@@ -50,7 +50,7 @@ async def async_get_config_entry_diagnostics(
 
     try:
         diagnostics["devices_response"] = _redact_response(
-            await coordinator.client.get_devices_raw()
+            await coordinator.async_request(coordinator.client.get_devices_raw())
         )
     except Exception as err:  # pylint: disable=broad-exception-caught
         # A failed capture is itself useful, so still return the diagnostics
