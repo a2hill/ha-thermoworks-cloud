@@ -1233,6 +1233,7 @@ async def test_disconnected_fan_values_are_unavailable(
         assert state.state == "unavailable", entity_id
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_minimum_and_maximum_show_the_apps_values(
     hass: HomeAssistant, api_test_object: ApiTestObject
 ) -> None:
@@ -1259,6 +1260,7 @@ async def test_minimum_and_maximum_show_the_apps_values(
         assert state.attributes["friendly_name"] == f"Kitchen {name}", entity_id
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_minimum_and_maximum_are_converted_to_the_systems_unit(
     hass: HomeAssistant, api_test_object: ApiTestObject
 ) -> None:
@@ -1279,6 +1281,7 @@ async def test_minimum_and_maximum_are_converted_to_the_systems_unit(
     assert maximum.attributes["unit_of_measurement"] == "°C"
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_unreported_minimum_and_maximum_are_unavailable(
     hass: HomeAssistant, api_test_object: ApiTestObject
 ) -> None:
@@ -1298,6 +1301,26 @@ async def test_unreported_minimum_and_maximum_are_unavailable(
         assert state is not None, entity_id
         assert state.state == "unavailable", entity_id
         assert state.attributes["unit_of_measurement"] == "°F", entity_id
+
+
+async def test_minimum_and_maximum_start_disabled(
+    hass: HomeAssistant, api_test_object: ApiTestObject
+) -> None:
+    """Minimum and maximum sensors are created disabled, for people to turn on if they want them."""
+
+    # Setup
+    entry = _api_key_entry(hass)
+
+    # Act
+    await _set_up(hass, entry)
+
+    # Assert
+    registry = er.async_get(hass)
+    for entity_id in (MINIMUM_ENTITY, MAXIMUM_ENTITY):
+        registry_entry = registry.async_get(entity_id)
+        assert registry_entry is not None, entity_id
+        assert registry_entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION, entity_id
+        assert hass.states.get(entity_id) is None, entity_id
 
 
 async def test_rfx_meat_channels_are_named_and_unset_alarms_start_disabled(

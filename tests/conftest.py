@@ -1,8 +1,8 @@
 """Configures pytest for the tests that run against a real Home Assistant."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 import pytest
 
@@ -21,3 +21,17 @@ async def fixture_api_test_object(
     with patch.dict(CLOUD_PROVIDERS, {PROVIDER_THERMOWORKS: provider}):
         yield api_test_object
     await api_test_object.server.close()
+
+
+@pytest.fixture
+def entity_registry_enabled_by_default() -> Iterator[None]:
+    """Create entities that start disabled as enabled, so a test can read their state.
+
+    The same as the fixture in Home Assistant's own tests, which this package does not provide.
+    """
+    with patch(
+        "homeassistant.helpers.entity.Entity.entity_registry_enabled_default",
+        return_value=True,
+        new_callable=PropertyMock,
+    ):
+        yield

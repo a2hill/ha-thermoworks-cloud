@@ -537,8 +537,11 @@ class MinMaxSensor(ChannelSensor[float, MinMaxDescription]):
     was. ThermoWorks' values are used rather than ones worked out from Home Assistant's
     history, which only has a reading per poll and so misses peaks between polls.
 
-    Created for every channel, even before it has a value.
+    Created for every channel, even before it has a value. They start disabled: a probe with
+    several channels would otherwise add two sensors per channel that most people never use.
     """
+
+    _attr_entity_registry_enabled_default = False
 
     @classmethod
     @abstractmethod
